@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block body_class %}center{% endblock %}
+{% block content %}
+<main class="card narrow">
+  <div class="logo" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="40" height="40"><path fill="currentColor" d="M12 18.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Zm0-5c2 0 3.8.8 5.1 2.1l-1.4 1.4A5.2 5.2 0 0 0 12 15.5c-1.4 0-2.7.6-3.7 1.5l-1.4-1.4A7.2 7.2 0 0 1 12 13.5Zm0-5c3.4 0 6.4 1.4 8.6 3.6l-1.4 1.4A10.1 10.1 0 0 0 12 10.5c-2.8 0-5.3 1.1-7.2 3l-1.4-1.4A12.1 12.1 0 0 1 12 8.5Zm0-5c4.7 0 8.9 1.9 12 5l-1.4 1.4A15 15 0 0 0 12 5.5 15 15 0 0 0 1.4 9.9L0 8.5a17 17 0 0 1 12-5Z"/></svg>
+  </div>
+  <h1>{{ title }}</h1>
+
+  {% if status == "active" %}
+    <p class="ok-text">Ви підключені до інтернету</p>
+    <dl class="stats">
+      <div><dt>Використано</dt><dd>{{ c.used|bytes }}</dd></div>
+      {% if c.quota_mb %}<div><dt>Ліміт</dt><dd>{{ (c.quota_mb * 1048576)|bytes }}</dd></div>{% endif %}
+      {% if c.speed_down_kbit %}<div><dt>Швидкість</dt><dd>до {{ c.speed_down_kbit|mbit }} Мбіт/с</dd></div>{% endif %}
+    </dl>
+    {% if c.quota_pct is not none %}<div class="bar"><span style="width: {{ c.quota_pct }}%"></span></div>{% endif %}
+  {% elif status == "blocked" %}
+    <p class="err-text">Доступ для цього пристрою заблоковано.</p>
+  {% elif status == "quota" %}
+    <p class="err-text">Ліміт трафіку вичерпано ({{ c.used|bytes }}).</p>
+    <p class="muted">Зверніться до власника точки доступу.</p>
+  {% else %}
+    <p class="muted">Введіть пароль, щоб отримати доступ до інтернету.</p>
+    <form method="post" class="stack">
+      <input type="password" name="password" placeholder="Пароль" autocomplete="current-password" required autofocus>
+      {% if error %}<p class="err-text">{{ error }}</p>{% endif %}
+      <button type="submit">Підключитися</button>
+    </form>
+  {% endif %}
+</main>
+{% endblock %}

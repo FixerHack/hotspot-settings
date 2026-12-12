@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Вхід в адмінку{% endblock %}
+{% block body_class %}center{% endblock %}
+{% block content %}
+<main class="card narrow">
+  <h1>Hotspot Settings</h1>
+  <p class="muted">Вхід в адмінку</p>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <input type="password" name="password" placeholder="Пароль адміністратора" autocomplete="current-password" required autofocus>
+    {% if error %}<p class="err-text">{{ error }}</p>{% endif %}
+    <button type="submit">Увійти</button>
+  </form>
+</main>
+{% endblock %}

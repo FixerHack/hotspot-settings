@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Перший запуск{% endblock %}
+{% block body_class %}center{% endblock %}
+{% block content %}
+<main class="card narrow">
+  <h1>Hotspot Settings</h1>
+  <p class="muted">Перший запуск: придумайте пароль для адмінки.</p>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <input type="password" name="password" placeholder="Пароль (від 6 символів)" autocomplete="new-password" required autofocus>
+    <input type="password" name="password2" placeholder="Повторіть пароль" autocomplete="new-password" required>
+    {% if error %}<p class="err-text">{{ error }}</p>{% endif %}
+    <button type="submit">Зберегти</button>
+  </form>
+</main>
+{% endblock %}

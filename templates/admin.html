@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}Hotspot Settings: адмінка{% endblock %}
+{% set labels = {"active": "Підключений", "pending": "Без пароля", "blocked": "Заблокований", "quota": "Ліміт вичерпано", "unknown": "—"} %}
+{% block content %}
+<header class="topbar">
+  <h1>Hotspot Settings</h1>
+  <form method="post" action="{{ url_for('admin_logout') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <button class="ghost small">Вийти</button>
+  </form>
+</header>
+
+<nav class="tabs">
+  <a href="#clients">Клієнти</a>
+  <a href="#portal">Сайт</a>
+  <a href="#defaults">Ліміти</a>
+  <a href="#hotspot">Wi-Fi</a>
+  <a href="#system">Система</a>
+</nav>
+
+<main class="wrap">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="toasts" id="toasts">
+      {% for cat, msg in messages %}<div class="flash {{ 'error' if cat == 'error' else '' }}">{{ msg }}</div>{% endfor %}
+    </div>
+    {% endif %}
+  {% endwith %}
+
+  <section class="status card" id="status">
+    <div>
+      <span class="dot {{ 'on' if ctl.hotspot_on else 'off' }}" id="hs-dot"></span>
+      <strong id="hs-state">{{ 'Хотспот працює' if ctl.hotspot_on else 'Хотспот вимкнено' }}</strong>
+      <span class="muted" id="hs-iface">{% if ctl.hotspot_on %}{{ ctl.iface }} · {{ ctl.ip }}{% endif %}</span>
+    </div>
+    <div class="muted">Онлайн: <strong id="hs-online">{{ online }}</strong> · Усього: {{ clients|length }}</div>
+    <div class="err-text" id="hs-error" {% if not ctl.last_error %}hidden{% endif %}>{{ ctl.last_error }}</div>
+  </section>
+
+  <!-- ===== Клієнти ===== -->
+  <section id="clients">
+    <h2>Клієнти</h2>
+    <div class="flash" id="new-clients" hidden>З'явилися нові пристрої. <a href="{{ url_for('admin') }}">Оновити</a></div>
+    {% if not clients %}
+      <p class="muted card">Поки нікого немає. Пристрої з'являться тут, щойно підключаться до хотспоту.</p>
+    {% endif %}
+    <div class="clients">
+    {% for c in clients %}
+      <article class="card client" data-mac="{{ c.mac }}">
+        <div class="client-head">
+          <div>
+            <span class="dot {{ 'on' if c.online else 'off' }}" data-f="online"></span>
+            <strong>{{ c.note or c.hostname or c.mac }}</strong>
+            <div class="muted mono">{{ c.ip or "немає IP" }} · {{ c.mac }}</div>
+          </div>
+          <span class="badge {{ c.status }}" data-f="status">{{ labels[c.status] }}</span>
+        </div>
+
+        <div class="usage">
+          <span>↓ <b data-f="down">{{ c.used_down|bytes }}</b></span>
+          <span>↑ <b data-f="up">{{ c.used_up|bytes }}</b></span>
+          <span>Разом <b data-f="used">{{ c.used|bytes }}</b>{% if c.quota_mb %} з {{ (c.quota_mb * 1048576)|bytes }}{% endif %}</span>
+          <span class="muted">{{ c.last_seen|ago }}</span>
+        </div>
+        {% if c.quota_pct is not none %}<div class="bar"><span data-f="bar" style="width: {{ c.quota_pct }}%"></span></div>{% endif %}
+
+        <form method="post" action="{{ url_for('client_action', mac=c.mac) }}" class="limits">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}">
+          <label>↓ Мбіт/с<input name="speed_down" inputmode="decimal" value="{{ c.speed_down_kbit|mbit }}" placeholder="∞"></label>
+          <label>↑ Мбіт/с<input name="speed_up" inputmode="decimal" value="{{ c.speed_up_kbit|mbit }}" placeholder="∞"></label>
+          <label>Ліміт, МБ<input name="quota_mb" inputmode="numeric" value="{{ c.quota_mb or '' }}" placeholder="∞"></label>
+          <label class="wide">Назва<input name="note" value="{{ c.note }}" placeholder="{{ c.hostname or 'Напр., телефон Максима' }}"></label>
+          <button name="action" value="save">Зберегти</button>
+        </form>
+
+        <form method="post" action="{{ url_for('client_action', mac=c.mac) }}" class="actions">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}">
+          {% if c.authorized %}
+            <button class="ghost small" name="action" value="deauth">Відключити</button>
+          {% else %}
+            <button class="ghost small" name="action" value="authorize">Пустити без пароля</button>
+          {% endif %}
+          {% if c.blocked %}
+            <button class="ghost small" name="action" value="unblock">Розблокувати</button>
+          {% else %}
+            <button class="danger small" name="action" value="block">Заблокувати</button>
+          {% endif %}
+          <button class="ghost small" name="action" value="reset">Скинути трафік</button>
+          <button class="ghost small" name="action" value="delete" onclick="return confirm('Видалити клієнта зі списку?')">Видалити</button>
+        </form>
+      </article>
+    {% endfor %}
+    </div>
+  </section>
+
+  <!-- ===== Сайт ===== -->
+  <section id="portal">
+    <h2>Сайт з паролем</h2>
+    <form method="post" action="{{ url_for('settings_portal') }}" class="card stack">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label>Заголовок сторінки<input name="portal_title" value="{{ s.portal_title }}" maxlength="40"></label>
+      <label>Пароль для клієнтів<input name="portal_password" value="{{ s.portal_password }}" required minlength="4"></label>
+      <label class="check"><input type="checkbox" name="kick_all" value="1"> Відключити всіх, хто вже ввів пароль</label>
+      <button>Зберегти</button>
+    </form>
+  </section>
+
+  <!-- ===== Ліміти за замовчуванням ===== -->
+  <section id="defaults">
+    <h2>Ліміти для нових клієнтів</h2>
+    <form method="post" action="{{ url_for('settings_defaults') }}" class="card limits">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label>↓ Мбіт/с<input name="speed_down" inputmode="decimal" value="{{ s.default_speed_down_kbit|int|mbit }}" placeholder="∞"></label>
+      <label>↑ Мбіт/с<input name="speed_up" inputmode="decimal" value="{{ s.default_speed_up_kbit|int|mbit }}" placeholder="∞"></label>
+      <label>Ліміт, МБ<input name="quota_mb" inputmode="numeric" value="{{ s.default_quota_mb|int or '' }}" placeholder="∞"></label>
+      <button>Зберегти</button>
+      <p class="muted wide">Порожнє поле = без обмеження. Застосовується до пристроїв, які підключаться вперше.</p>
+    </form>
+  </section>
+
+  <!-- ===== Wi-Fi ===== -->
+  <section id="hotspot">
+    <h2>Налаштування Hotspot</h2>
+    <form method="post" action="{{ url_for('settings_hotspot') }}" class="card stack">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label>Назва мережі (SSID)<input name="ssid" value="{{ s.ssid }}" maxlength="32" required></label>
+      <label>Захист
+        <select name="wifi_security" id="sec">
+          {% for v, t in [("open", "Відкрита мережа (тільки пароль на сайті)"), ("wpa2", "WPA2"), ("wpa3_transition", "WPA2/WPA3"), ("wpa3", "WPA3")] %}
+            <option value="{{ v }}" {{ 'selected' if s.wifi_security == v }}>{{ t }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label id="wifi-pass">Пароль Wi-Fi<input name="wifi_password" value="{{ s.wifi_password }}" minlength="8" maxlength="63"></label>
+      <label>Діапазон
+        <select name="wifi_band">
+          {% for v, t in [("any", "Авто"), ("2", "2.4 ГГц"), ("5", "5 ГГц")] %}
+            <option value="{{ v }}" {{ 'selected' if s.wifi_band == v }}>{{ t }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="row">
+        <button name="action" value="apply">Застосувати й перезапустити</button>
+        <button class="ghost" name="action" value="save">Лише зберегти</button>
+        <button class="danger" name="action" value="stop" formnovalidate onclick="return confirm('Вимкнути хотспот?')">Вимкнути</button>
+      </div>
+      <p class="muted">Перезапуск розірве з'єднання всіх клієнтів. Працює на Android 11+{% if sdk and sdk < 30 %}, <span class="err-text">а у вас SDK {{ sdk }}, тож може не спрацювати</span>{% endif %}.</p>
+    </form>
+  </section>
+
+  <!-- ===== Система ===== -->
+  <section id="system">
+    <h2>Система</h2>
+    <form method="post" action="{{ url_for('settings_system') }}" class="card stack">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label>Інтерфейс хотспоту<input name="iface" value="{{ s.iface }}" placeholder="авто ({{ ctl.iface or 'не знайдено' }})"></label>
+      <label class="check"><input type="checkbox" name="admin_remote" value="1" {{ 'checked' if s.admin_remote == '1' }}> Пускати в адмінку з інших пристроїв мережі</label>
+      <label>Новий пароль адмінки<input type="password" name="new_admin_password" autocomplete="new-password" placeholder="залиште порожнім, щоб не змінювати"></label>
+      <button>Зберегти</button>
+    </form>
+  </section>
+</main>
+
+<script>
+(() => {
+  const sec = document.getElementById("sec"), pass = document.getElementById("wifi-pass");
+  const syncPass = () => {
+    const open = sec.value === "open";
+    pass.hidden = open;
+    pass.querySelector("input").disabled = open;
+  };
+  sec.addEventListener("change", syncPass); syncPass();
+
+  const toasts = document.getElementById("toasts");
+  if (toasts) setTimeout(() => toasts.remove(), 5000);
+
+  const labels = {{ labels|tojson }};
+  async function poll() {
+    try {
+      const r = await fetch("{{ url_for('admin_api_status') }}", {cache: "no-store"});
+      if (!r.ok) return;
+      const d = await r.json();
+      document.getElementById("hs-dot").className = "dot " + (d.hotspot_on ? "on" : "off");
+      document.getElementById("hs-state").textContent = d.hotspot_on ? "Хотспот працює" : "Хотспот вимкнено";
+      document.getElementById("hs-iface").textContent = d.hotspot_on ? `${d.iface} · ${d.ip}` : "";
+      document.getElementById("hs-online").textContent = d.online;
+      const err = document.getElementById("hs-error");
+      err.textContent = d.error || ""; err.hidden = !d.error;
+      for (const c of d.clients) {
+        const el = document.querySelector(`.client[data-mac="${c.mac}"]`);
+        if (!el) { document.getElementById("new-clients").hidden = false; continue; }
+        const f = (n) => el.querySelector(`[data-f="${n}"]`);
+        f("online").className = "dot " + (c.online ? "on" : "off");
+        f("status").className = "badge " + c.status;
+        f("status").textContent = labels[c.status];
+        f("down").textContent = c.down; f("up").textContent = c.up; f("used").textContent = c.used;
+        if (f("bar") && c.quota_pct !== null) f("bar").style.width = c.quota_pct + "%";
+      }
+    } catch (e) { /* сервер недоступний - спробуємо пізніше */ }
+  }
+  setInterval(poll, 5000);
+})();
+</script>
+{% endblock %}
